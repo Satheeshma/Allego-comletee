@@ -1,0 +1,1518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AllerGo+ Wellness Navigator (HTML/React Demo)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <!-- React & Babel CDNs -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons (Inline SVG replacement used in the original JSX) -->
+    
+    <!-- Firebase/Firestore CDNs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Expose Firebase modules globally for the JSX script to access
+        // IMPORTANT: Ensure these are defined only once
+        window.firebase = {
+            initializeApp,
+            getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged,
+            getFirestore, doc, setDoc, onSnapshot, collection, addDoc
+        };
+    </script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'gray-900': '#0f172a',
+                        'gray-800': '#1e293b',
+                        'gray-700': '#334155',
+                        'teal-400': '#2dd4bf',
+                        'cyan-500': '#06b6d4',
+                        'red-400': '#f87171',
+                        'purple-500': '#a855f7',
+                        'indigo-400': '#818cf8',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-900 font-['Inter']">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // Use window.React and window.ReactDOM since they are loaded via CDN
+        const { useState, useMemo, useCallback, useEffect, useRef } = window.React;
+        const ReactDOM = window.ReactDOM;
+
+        // Ensure window.firebase exists for type checking in the main script
+        if (typeof window.firebase === 'undefined') {
+            window.firebase = {};
+        }
+
+        // --- Firebase Setup (Moved to function for controlled execution) ---
+        const setupFirebase = () => {
+            // Access functions safely from window.firebase
+            const { initializeApp, getAuth, getFirestore } = window.firebase;
+            
+            // Global variables passed from the environment
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const firebaseConfig = {
+  apiKey: "AIzaSyA_q-YxSV5DIv56rwjmnmq4SSnvWPrqKNE",
+  authDomain: "allergoapp.firebaseapp.com",
+  projectId: "allergoapp",
+  storageBucket: "allergoapp.firebasestorage.app",
+  messagingSenderId: "856798226863",
+  appId: "1:856798226863:web:e69ef809dce7db4fa0a75a",
+  measurementId: "G-T3XF1YM0L8"
+};
+
+            if (Object.keys(firebaseConfig).length > 0 && typeof initializeApp === 'function') {
+                try {
+                    const app = initializeApp(firebaseConfig);
+                    return {
+                        app,
+                        db: getFirestore(app),
+                        auth: getAuth(app),
+                        appId: appId
+                    };
+                } catch (e) {
+                    console.error("Firebase Initialization Error:", e);
+                    return { appId, auth: null, db: null };
+                }
+            }
+            return { appId, auth: null, db: null };
+        };
+        
+        // --- Lucide Icons (Inline definitions to avoid separate imports) ---
+        // Note: For simplicity in this single-file HTML, we redefine necessary icons using inline SVGs.
+        // The original logic used imported Lucide icons, which we cannot do in this environment.
+        const IconWrapper = ({ icon, className = 'w-5 h-5', color = 'currentColor' }) => {
+            const icons = {
+                Heart: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>,
+                Shield: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>,
+                Apple: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M11 17a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/><path d="M18.58 10.97a3.84 3.84 0 0 0-.58-.87c-1.2-1.22-3.13-2.07-4.32-2.07-1.46 0-2.81.76-3.7 2.06a6.93 6.93 0 0 0-3.37-1.14c-.65 0-1.07.25-1.5.7C4.6 10.27 4 11.23 4 12.5c0 1.25.75 2.1 1.75 2.62.62.33 1.34.48 2.25.48.97 0 1.94-.3 2.9-.84l.64.64c.26.26.68.26.94 0l.94-.94c.54.96.84 1.93.84 2.9 0 .91-.15 1.63-.48 2.25-.52 1-1.37 1.75-2.62 1.75-1.27 0-2.23-.6-3.1-1.5-1.63-1.62-2.22-4.25-2.22-6 0-1.75.75-3.5 2.22-5l.87.87c.26.26.68.26.94 0l.94-.94c.26-.26.26-.68 0-.94l-.87-.87c1.46-1.46 3.21-2.22 5.5-2.22 2.3 0 4.05 1.5 5.5 3.5.5.75.75 1.5 1 2.25.25.75.25 1.5 0 2.25l-.87.87c-.26.26-.68.26-.94 0l-.94-.94c-.54.96-.84 1.93-.84 2.9 0 .91-.15 1.63-.48 2.25z"/></svg>,
+                Clock: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
+                Weight: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12 2v20"/><path d="M4 12h16"/><path d="M4 12l-1 5h22l-1-5"/><path d="M4 12l-1-5h22l-1 5"/></svg>,
+                Flame: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.5-1-3-3-3s-3 1.5-3 3c0 1.4.5 1.7 2 2.7m.5 1.5c-2.5 0-5 2-5 5h10c0-3-2.5-5-5-5Z"/></svg>,
+                Check: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="20 6 9 17 4 12"/></svg>,
+                X: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>,
+                ChevronLeft: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="15 18 9 12 15 6"/></svg>,
+                Footprints: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22.5 14.5c-.32 1.25-.85 1.95-1.8 2.5-.94.54-2.18.9-3.7.9h-1c-2.4 0-4.7-1.4-6-3.8-1.3-2.4-2-5.4-2-8.2V6c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2v2c0 2.8.7 5.8 2 8.2 1.3 2.4 3.6 3.8 6 3.8h1c1.5 0 2.7-.36 3.7-.9.95-.55 1.48-1.25 1.8-2.5l-.27.02z"/></svg>,
+                Dumbbell: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m5 10-2 2 2 2"/><path d="m19 10 2 2-2 2"/><path d="M14 8a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2z"/></svg>,
+                Sun: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>,
+                Cloud: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M17.5 17.5c-1.5 0-3-.5-4.5-1.5-1.5 1-3 1.5-4.5 1.5H6c-2.2 0-4-1.8-4-4s1.8-4 4-4h.5c.5-2.6 2.6-4.5 5.5-4.5 2.9 0 5 1.9 5.5 4.5h.5c2.2 0 4 1.8 4 4s-1.8 4-4 4z"/></svg>,
+                Settings: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12.22 2h-.44a2 2 0 0 0-2 1.22l-.44 1.47a2 2 0 0 1-1.46 1.47l-1.47.44a2 2 0 0 0-1.22 2v.44a2 2 0 0 0 1.22 2l1.47.44a2 2 0 0 1 1.46 1.47l.44 1.47a2 2 0 0 0 2 1.22h.44a2 2 0 0 0 2-1.22l.44-1.47a2 2 0 0 1 1.46-1.47l1.47-.44a2 2 0 0 0 1.22-2v-.44a2 2 0 0 0-1.22-2l-1.47-.44a2 2 0 0 1-1.46-1.47l-.44-1.47a2 2 0 0 0-2-1.22z"/><circle cx="12" cy="12" r="3"/></svg>,
+                BrainCircuit: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M13 5h-2c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h2m-2-12v4m4 0h-4m-4 0v4m4 0h-4"/><path d="M18 10h-2c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h2m-2-4v4m4 0h-4m-4 0v4m4 0h-4"/><path d="M18 14h-2c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h2m-2-4v4m4 0h-4m-4 0v4m4 0h-4"/></svg>,
+                Scan: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="10" y="8" width="4" height="8" rx="1"/><path d="M12 18v2"/></svg>,
+                Target: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>,
+                Hash: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="10" y2="21"/><line x1="14" y1="3" x2="14" y2="21"/></svg>,
+                Scale: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m16 16 3-8-3-8"/><path d="M10 2v20"/><path d="M6 16v-8l-3 8-3-8"/><path d="M18 16v-8l3 8-3-8"/></svg>,
+                Bed: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M2 7v10h20V7c0-2-2-4-4-4H6c-2 0-4 2-4 4z"/><path d="M4 14v4h16v-4"/></svg>,
+                Zap: <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
+            };
+            return icons[icon] || null;
+        };
+
+        const Heart = (props) => <IconWrapper icon="Heart" {...props} />;
+        const Shield = (props) => <IconWrapper icon="Shield" {...props} />;
+        const Apple = (props) => <IconWrapper icon="Apple" {...props} />;
+        const Clock = (props) => <IconWrapper icon="Clock" {...props} />;
+        const Weight = (props) => <IconWrapper icon="Weight" {...props} />;
+        const Flame = (props) => <IconWrapper icon="Flame" {...props} />;
+        const Check = (props) => <IconWrapper icon="Check" {...props} />;
+        const X = (props) => <IconWrapper icon="X" {...props} />;
+        const ChevronLeft = (props) => <IconWrapper icon="ChevronLeft" {...props} />;
+        const Footprints = (props) => <IconWrapper icon="Footprints" {...props} />;
+        const Dumbbell = (props) => <IconWrapper icon="Dumbbell" {...props} />;
+        const Sun = (props) => <IconWrapper icon="Sun" {...props} />;
+        const Cloud = (props) => <IconWrapper icon="Cloud" {...props} />;
+        const Settings = (props) => <IconWrapper icon="Settings" {...props} />;
+        const BrainCircuit = (props) => <IconWrapper icon="BrainCircuit" {...props} />;
+        const Scan = (props) => <IconWrapper icon="Scan" {...props} />;
+        const Target = (props) => <IconWrapper icon="Target" {...props} />;
+        const Hash = (props) => <IconWrapper icon="Hash" {...props} />;
+        const Scale = (props) => <IconWrapper icon="Scale" {...props} />;
+        const Bed = (props) => <IconWrapper icon="Bed" {...props} />;
+        const Zap = (props) => <IconWrapper icon="Zap" {...props} />;
+        // End Icon Definitions
+
+
+        // --- Global Data & Simulated Logic (for Allergy Module) ---
+
+        // Base risk configuration for common allergens
+        const BASE_RISKS = {
+            wheat: 15, dairy: 10, peanut: 30, shellfish: 25, soy: 5, egg: 8, fish: 12, tree_nuts: 20, gluten: 18, sulfite: 10, lactose: 15
+        };
+        // Simulated Substitution Map
+        const SUBSTITUTION_MAP = {
+            wheat: { original: 'Wheat', suggestion: 'Gluten-Free Flour/Rice' },
+            dairy: { original: 'Milk/Cheese', suggestion: 'Vegan Cheese/Coconut Milk' },
+            peanut: { original: 'Peanut', suggestion: 'Almond/Sunflower Seed Butter' },
+            gluten: { original: 'Gluten', suggestion: 'Gluten-Free alternatives' },
+            lactose: { original: 'Lactose', suggestion: 'Lactose-free milk/yogurt' }
+        };
+
+        /**
+         * Calculates a simulated allergy risk score using saved user data.
+         */
+        const calculateRisk = (ingredientsText, userRiskFactors) => {
+            const normalizedInput = ingredientsText.toLowerCase();
+            let totalRisk = 0;
+            let matchedIngredients = [];
+
+            Object.keys(BASE_RISKS).forEach(allergen => {
+                if (normalizedInput.includes(allergen.replace('_', ' '))) {
+                    let risk = BASE_RISKS[allergen];
+                    const riskMultiplier = userRiskFactors[allergen] || 1.0; // Use saved multiplier or default 1.0
+                    risk *= riskMultiplier;
+                    totalRisk += risk;
+                    matchedIngredients.push(allergen.replace('_', ' '));
+                }
+            });
+
+            // Environmental adjustment simulation (using a dummy value if not in userRiskFactors)
+            const environmentalMultiplier = userRiskFactors.pollen || 1.0;
+            if (normalizedInput.includes('pollen') && environmentalMultiplier > 1.5) {
+                totalRisk += 10 * environmentalMultiplier;
+            }
+
+            let finalScore = Math.min(100, Math.round(totalRisk));
+            let category = finalScore >= 65 ? 'High' : finalScore >= 35 ? 'Moderate' : 'Low';
+            
+            // Generate suggestion if moderate/high risk and substitution is possible
+            let suggestion = null;
+            if (finalScore >= 35) {
+                for (const allergen of matchedIngredients) {
+                    if (SUBSTITUTION_MAP[allergen]) {
+                        const { original, suggestion: s } = SUBSTITUTION_MAP[allergen];
+                        suggestion = `Swap **${original}** for **${s}** to reduce risk.`;
+                        break; 
+                    }
+                }
+            }
+            
+            return { score: finalScore, category, matchedIngredients, suggestion };
+        };
+
+        // --- Reusable UI Components ---
+
+        // Custom Message Box (Replaces alert/confirm)
+        const MessageBar = ({ message, type, onClose }) => {
+            if (!message) return null;
+
+            let baseStyle = 'p-4 rounded-xl shadow-2xl text-white font-semibold transition-all duration-300 flex justify-between items-center';
+            let colorStyle = '';
+            
+            switch (type) {
+                case 'success':
+                    colorStyle = 'bg-green-600';
+                    break;
+                case 'error':
+                    colorStyle = 'bg-red-600';
+                    break;
+                case 'info':
+                default:
+                    colorStyle = 'bg-blue-600';
+                    break;
+            }
+
+            return (
+                <div className={`fixed top-4 left-1/2 transform -translate-x-1/2 z-50 ${baseStyle} ${colorStyle}`}>
+                    <span>{message}</span>
+                    <button onClick={onClose} className="ml-4 text-white hover:text-gray-200">
+                        <X className="w-5 h-5" />
+                    </button>
+                </div>
+            );
+        };
+
+
+        const Button = ({ children, onClick, color = 'primary', icon: Icon, full = false, disabled = false }) => {
+            let baseStyle = 'px-6 py-3 rounded-xl font-semibold transition-all duration-200 transform active:scale-95 flex items-center justify-center';
+            let colorStyle = 'bg-gradient-to-r from-teal-500 to-cyan-600 text-white shadow-lg hover:from-teal-600 hover:to-cyan-700';
+            if (color === 'secondary') {
+                colorStyle = 'bg-gray-700 text-gray-200 hover:bg-gray-600 border border-gray-600';
+            }
+            if (color === 'ai') {
+                colorStyle = 'bg-gradient-to-r from-purple-500 to-fuchsia-600 text-white shadow-lg hover:from-purple-600 hover:to-fuchsia-700';
+            }
+            if (color === 'danger') {
+                colorStyle = 'bg-red-600 text-white hover:bg-red-700';
+            }
+
+            return (
+                <button
+                    onClick={onClick}
+                    disabled={disabled}
+                    className={`${baseStyle} ${colorStyle} ${full ? 'w-full' : ''} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
+                    {Icon && <Icon className="w-5 h-5 mr-2" />}
+                    {children}
+                </button>
+            );
+        };
+
+        const InputField = ({ label, type = 'text', value, onChange, placeholder, icon: Icon, unit = '', disabled = false }) => (
+            <div className="space-y-1">
+                <label className="text-sm font-medium text-gray-400 flex items-center">
+                    {Icon && <Icon className="w-4 h-4 mr-1 text-teal-400" />} {label}
+                </label>
+                <div className="relative">
+                    <input
+                        type={type}
+                        value={value}
+                        onChange={onChange}
+                        placeholder={placeholder}
+                        disabled={disabled}
+                        className="w-full bg-gray-700 border border-gray-600 text-white p-3 rounded-lg focus:ring-teal-500 focus:border-teal-500 transition-all duration-200 pr-12 disabled:bg-gray-800 disabled:text-gray-500"
+                    />
+                    {unit && <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 text-sm">{unit}</span>}
+                </div>
+            </div>
+        );
+
+
+        // --- 1. Fitness and Activity Agenda ---
+
+        // Simulated Line Chart for Steps (uses Tailwind CSS to mimic a visualization)
+        const StepChartSimulation = () => {
+            // Simulated steps data for 7 days (normalized to 0-100 for height)
+            const data = [65, 80, 50, 95, 70, 85, 90];
+            const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+            return (
+                <div className="p-4 bg-gray-800 rounded-xl border border-gray-700 shadow-lg mt-6">
+                    <p className="text-gray-300 font-semibold mb-3 flex items-center"><Footprints className="w-4 h-4 mr-2 text-teal-400"/> Steps Over 7 Days</p>
+                    <div className="flex justify-around items-end h-32 space-x-2 border-b border-gray-600 pb-1">
+                        {data.map((height, index) => (
+                            <div key={index} className="flex flex-col items-center justify-end h-full">
+                                <div 
+                                    style={{ height: `${height}%` }} 
+                                    className={`w-4 bg-gradient-to-t from-teal-500 to-cyan-400 rounded-t-sm transition-all duration-500 ease-out hover:scale-y-110`}
+                                ></div>
+                                <span className="text-xs text-gray-400 mt-1">{days[index]}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        // Goal Progress Bar
+        const GoalProgressBar = ({ goal, current }) => {
+            const progress = Math.min(100, (current / goal) * 100);
+            return (
+                <div className="p-4 bg-gray-800 rounded-xl border border-gray-700 shadow-lg mt-6">
+                    <p className="text-gray-300 font-semibold flex items-center mb-2">
+                        <Target className="w-4 h-4 mr-2 text-red-400"/> Monthly Workout Goal
+                    </p>
+                    <div className="h-4 bg-gray-700 rounded-full overflow-hidden">
+                        <div 
+                            style={{ width: `${progress}%` }} 
+                            className="h-full bg-gradient-to-r from-red-500 to-pink-500 transition-all duration-1000 ease-out"
+                        ></div>
+                    </div>
+                    <p className="text-sm text-gray-400 mt-2">
+                        <strong>{current}</strong> / {goal} workouts completed ({progress.toFixed(0)}%)
+                    </p>
+                </div>
+            );
+        };
+
+
+        const FitnessView = ({ setView, userId, setMessage, db, appId }) => {
+            const [steps, setSteps] = useState(10500);
+            const [duration, setDuration] = useState(60);
+            const [type, setType] = useState('HIIT');
+            const [mood, setMood] = useState(4);
+            
+            const [analysisResult, setAnalysisResult] = useState(null);
+            const [analysisLoading, setAnalysisLoading] = useState(false);
+
+            const handleLog = async () => {
+                if (!userId || !db) { // Added !db check
+                    setMessage('Error: Application setup incomplete or user not authenticated.', 'error');
+                    return;
+                }
+
+                try {
+                    const { collection, addDoc } = window.firebase;
+                    await addDoc(collection(db, `artifacts/${appId}/users/${userId}/fitness_logs`), {
+                        steps: steps,
+                        duration: duration,
+                        type: type,
+                        mood: mood,
+                        timestamp: new Date(),
+                    });
+                    setMessage('Activity Logged successfully!', 'success');
+                } catch (error) {
+                    console.error("Error logging fitness data:", error);
+                    setMessage('Error logging activity. Check console for details.', 'error');
+                }
+            };
+
+            const fetchGeminiAnalysis = useCallback(async () => {
+                setAnalysisLoading(true);
+                setAnalysisResult(null);
+
+                const userQuery = `Analyze my recent workout based on these stats: Steps: ${steps}, Duration: ${duration} minutes, Type: ${type}, Mood/Energy Rating: ${mood}/5. Provide a short, encouraging summary (max 3 sentences) and one specific, actionable tip for improvement or recovery (e.g., proper stretching, hydration, better warm-up).`;
+                const systemPrompt = "You are a friendly, expert personal fitness coach. Your tone is supportive and motivational. Respond directly with the analysis and tip using markdown (bold the tip).";
+                
+                const apiKey = "AIzaSyBG65aPpZpXdex96WAECp-AwpJMvkvn1cQ"; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                };
+
+                let response;
+                let attempts = 0;
+                const maxAttempts = 3;
+                while (attempts < maxAttempts) {
+                    attempts++;
+                    try {
+                        response = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+
+                        if (response.ok) {
+                            const result = await response.json();
+                            const text = result.candidates?.[0]?.content?.parts?.[0]?.text || "AI failed to generate a helpful tip.";
+                            setAnalysisResult(text);
+                            break;
+                        } else if (response.status === 429 && attempts < maxAttempts) {
+                            const delay = Math.pow(2, attempts) * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        } else {
+                            throw new Error(`API returned status ${response.status}`);
+                        }
+                    } catch (error) {
+                        setAnalysisResult(`Error analyzing workout: ${error.message}`);
+                        break;
+                    }
+                }
+                setAnalysisLoading(false);
+            }, [steps, duration, type, mood]);
+
+
+            return (
+                <div className="p-6 md:p-10 space-y-6 animate-fadeIn">
+                    <h2 className="text-3xl font-extrabold text-white flex items-center">
+                        <Dumbbell className="w-7 h-7 mr-3 text-teal-400" />
+                        Daily Fitness Tracker
+                    </h2>
+                    <p className="text-gray-400">Log detailed activity metrics and get **AI-powered analysis** on your performance.</p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-xl">
+                        <InputField 
+                            label="Daily Steps Goal Achieved" 
+                            type="number" 
+                            value={steps} 
+                            onChange={(e) => setSteps(Number(e.target.value))} 
+                            icon={Footprints} 
+                            unit="steps"
+                        />
+                        <InputField 
+                            label="Workout Duration" 
+                            type="number" 
+                            value={duration} 
+                            onChange={(e) => setDuration(Number(e.target.value))} 
+                            icon={Clock} 
+                            unit="minutes"
+                        />
+                        <InputField 
+                            label="Workout Type" 
+                            value={type} 
+                            onChange={(e) => setType(e.target.value)} 
+                            icon={Dumbbell}
+                            placeholder="e.g., HIIT, Yoga, Lifting"
+                        />
+                        <div>
+                            <label className="text-sm font-medium text-gray-400 flex items-center mb-1">
+                                 <Sun className="w-4 h-4 mr-1 text-teal-400" /> Energy & Mood Rating (1-5)
+                            </label>
+                            <input
+                                type="range"
+                                min="1"
+                                max="5"
+                                value={mood}
+                                onChange={(e) => setMood(parseInt(e.target.value))}
+                                className="w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer range-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+                            />
+                            <div className="flex justify-between text-xs text-gray-400 mt-1">
+                                <span>😴 Low (1)</span>
+                                <span>Current: {mood}</span>
+                                <span>⚡ High (5)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* NEW: Data Visualizations */}
+                    <div className='grid grid-cols-1 md:grid-cols-2 gap-6'>
+                        <GoalProgressBar goal={15} current={8} />
+                        <StepChartSimulation />
+                    </div>
+
+                    <div className="flex space-x-4 pt-4">
+                        <Button onClick={() => setView('welcome')} color="secondary" icon={ChevronLeft}>
+                            Back to Menu
+                        </Button>
+                        <Button onClick={handleLog} icon={Check} disabled={!userId}>
+                            Log Activity
+                        </Button>
+                    </div>
+                    
+                    {/* AI Analysis Section */}
+                    <div className="pt-4">
+                        <Button onClick={fetchGeminiAnalysis} icon={BrainCircuit} full color="ai" disabled={analysisLoading}>
+                            {analysisLoading ? 'AI Thinking...' : '✨ Analyze Workout & Get Tip'}
+                        </Button>
+
+                        {analysisResult && (
+                            <div className="mt-4 p-5 bg-gray-700 rounded-xl border border-purple-500 shadow-xl animate-slideIn space-y-2">
+                                <p className="text-lg font-bold text-purple-400 flex items-center">
+                                    <BrainCircuit className="w-5 h-5 mr-2" /> AI Coach Feedback
+                                </p>
+                                <div className="text-gray-200 whitespace-pre-line" dangerouslySetInnerHTML={{ __html: analysisResult.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }} />
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        // --- 2. Nutrition and Calorie Agenda ---
+
+        const NutritionView = ({ setView, setMessage, userId, db, appId }) => {
+            const [mealDescription, setMealDescription] = useState('Chicken salad sandwich on whole wheat bread with a handful of chips');
+            const [imageFileName, setImageFileName] = useState(''); 
+            
+            // State for AI Analysis Result (Raw text from AI)
+            const [nutritionAnalysis, setNutritionAnalysis] = useState(null);
+            const [analysisLoading, setAnalysisLoading] = useState(false);
+
+            const handleLog = async () => {
+                if (!userId || !db) { // Added !db check
+                    setMessage('Error: Application setup incomplete or user not authenticated.', 'error');
+                    return;
+                }
+                if (!nutritionAnalysis) {
+                    setMessage('Please run the AI analysis first to log the details.', 'info');
+                    return;
+                }
+
+                try {
+                    const { collection, addDoc } = window.firebase;
+                     await addDoc(collection(db, `artifacts/${appId}/users/${userId}/nutrition_logs`), {
+                        mealDescription: mealDescription,
+                        analysis: nutritionAnalysis, // Storing the full AI analysis text
+                        timestamp: new Date(),
+                    });
+                    setMessage('Nutritional Analysis Logged successfully!', 'success');
+                } catch (error) {
+                    console.error("Error logging nutrition data:", error);
+                    setMessage('Error logging nutrition. Check console for details.', 'error');
+                }
+            };
+            
+            const handleImageUpload = (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    setImageFileName(file.name);
+                }
+            };
+            
+            const fetchGeminiNutritionAnalysis = useCallback(async () => {
+                setAnalysisLoading(true);
+                setNutritionAnalysis(null);
+
+                const userQuery = `Analyze the nutritional content of this meal: "${mealDescription}". The portion size is typical for a single adult.`;
+                const systemPrompt = "You are a sophisticated nutritional AI that simulates analyzing a food photo. Provide a detailed, quick macro and micro-nutrient breakdown for the described meal. The breakdown MUST include Calories, Protein (g), Carbs (g), Fat (g), Fiber (g), and two key micronutrients (e.g., Vitamin C, Iron). Format the response using clear markdown bullet points for the breakdown, and then provide a short (2-3 sentence) tip based on the analysis. Use bolding for the nutrient names.";
+                
+                const apiKey = "AIzaSyBG65aPpZpXdex96WAECp-AwpJMvkvn1cQ"; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                };
+
+                let response;
+                let attempts = 0;
+                const maxAttempts = 3;
+                while (attempts < maxAttempts) {
+                    attempts++;
+                    try {
+                        response = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+
+                        if (response.ok) {
+                            const result = await response.json();
+                            const text = result.candidates?.[0]?.content?.parts?.[0]?.text || "AI failed to generate a nutritional analysis.";
+                            setNutritionAnalysis(text);
+                            break;
+                        } else if (response.status === 429 && attempts < maxAttempts) {
+                            const delay = Math.pow(2, attempts) * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        } else {
+                            throw new Error(`API returned status ${response.status}`);
+                        }
+                    } catch (error) {
+                        setNutritionAnalysis(`Error generating analysis: ${error.message}`);
+                        break;
+                    }
+                }
+                setAnalysisLoading(false);
+            }, [mealDescription]);
+
+
+            return (
+                <div className="p-6 md:p-10 space-y-6 animate-fadeIn">
+                    <h2 className="text-3xl font-extrabold text-white flex items-center">
+                        <Apple className="w-7 h-7 mr-3 text-red-400" />
+                        Nutrition & Macro Tracker
+                    </h2>
+                    <p className="text-gray-400">Simulate photo scanning a meal to get a detailed, AI-generated nutritional breakdown.</p>
+
+                    {/* AI Input Section */}
+                    <div className="bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-xl space-y-4">
+                        <div className="space-y-1">
+                            <label className="text-sm font-medium text-gray-400 flex items-center">
+                                <Cloud className="w-4 h-4 mr-1 text-teal-400" /> Upload Meal Photo (Simulated)
+                            </label>
+                            <div className="relative">
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={handleImageUpload}
+                                    className="hidden"
+                                    id="food-photo-upload"
+                                />
+                                <label htmlFor="food-photo-upload" className="w-full bg-gray-700 border border-gray-600 text-gray-300 p-3 rounded-lg flex justify-between items-center cursor-pointer hover:border-teal-500 transition-all duration-200">
+                                    <span className="truncate">{imageFileName || 'Click to select image... (Simulated)'}</span>
+                                    <span className="text-teal-400 ml-2">Browse</span>
+                                </label>
+                            </div>
+                        </div>
+
+                         <div className="space-y-1">
+                            <label className="text-sm font-medium text-gray-400 flex items-center">
+                                <Apple className="w-4 h-4 mr-1 text-teal-400" /> Meal Description (The AI's input)
+                            </label>
+                            <input
+                                type="text"
+                                value={mealDescription}
+                                onChange={(e) => setMealDescription(e.target.value)}
+                                placeholder="e.g., Tuna salad sandwich..."
+                                className="w-full bg-gray-700 border border-gray-600 text-white p-3 rounded-lg focus:ring-teal-500 focus:border-teal-500 transition-all duration-200"
+                            />
+                        </div>
+                        
+                        <Button 
+                            onClick={fetchGeminiNutritionAnalysis} 
+                            icon={BrainCircuit} 
+                            full 
+                            color="ai" 
+                            disabled={analysisLoading}
+                        >
+                            {analysisLoading ? 'AI Scanning & Analyzing...' : '✨ Scan Meal Photo (Simulated) & Analyze'}
+                        </Button>
+                    </div>
+                    
+                     {/* AI Analysis Section (Detailed Breakdown) */}
+                    {nutritionAnalysis && (
+                        <div className="p-5 bg-gray-700 rounded-xl border border-purple-500 shadow-xl animate-slideIn space-y-4">
+                            <p className="text-xl font-bold text-purple-400 flex items-center border-b border-gray-600 pb-2">
+                                <Scan className="w-5 h-5 mr-2" /> Detailed Nutritional Breakdown
+                            </p>
+                            <div className="text-gray-200 whitespace-pre-line" dangerouslySetInnerHTML={{ __html: nutritionAnalysis.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }} />
+                        </div>
+                    )}
+
+                    <div className="flex space-x-4 pt-4">
+                        <Button onClick={handleLog} icon={Check} disabled={!nutritionAnalysis}>
+                            Log Analysis
+                        </Button>
+                        <Button onClick={() => setView('welcome')} color="secondary" icon={ChevronLeft}>
+                            Back to Menu
+                        </Button>
+                    </div>
+                </div>
+            );
+        };
+
+
+        // --- 3. Predictive Allergy Agenda (AllerGo) ---
+
+        const AllergyView = ({ setView, userProfile, userId, setMessage, db, appId }) => {
+            const defaultInput = 'Paneer pizza, wheat crust, milk topping, high pollen day.';
+            const [ingredients, setIngredients] = useState(defaultInput);
+            const [result, setResult] = useState(null);
+            const [loading, setLoading] = useState(false);
+            const [expertLoading, setExpertLoading] = useState(false);
+            const [expertAdvice, setExpertAdvice] = useState(null);
+
+            const userRiskFactors = useMemo(() => {
+                if (!userProfile || !userProfile.riskFactors) {
+                    // Default safe factors if profile hasn't loaded or isn't set up
+                    return { pollen: 1.0, ...Object.fromEntries(Object.keys(BASE_RISKS).map(k => [k, 1.0])) };
+                }
+                return userProfile.riskFactors;
+            }, [userProfile]);
+            
+            const handlePrediction = useCallback(() => {
+                setLoading(true);
+                setResult(null);
+                setExpertAdvice(null); 
+
+                // Simulated AI latency
+                setTimeout(() => {
+                    const newResult = calculateRisk(ingredients, userRiskFactors);
+                    setResult(newResult);
+                    setLoading(false);
+                }, 1200);
+            }, [ingredients, userRiskFactors]);
+
+            const getRiskColor = useMemo(() => {
+                if (!result) return 'text-gray-500 border-gray-500';
+                switch (result.category) {
+                    case 'Low': return 'text-green-500 border-green-500';
+                    case 'Moderate': return 'text-yellow-500 border-yellow-500';
+                    case 'High': return 'text-red-500 border-red-500';
+                    default: return 'text-gray-500 border-gray-500';
+                }
+            }, [result]);
+            
+            const RiskMeter = ({ score, category }) => {
+                let colorClass = 'bg-green-500';
+                if (category === 'Moderate') colorClass = 'bg-yellow-500';
+                else if (category === 'High') colorClass = 'bg-red-500';
+                
+                const meterStyle = { width: `${score}%`, transition: 'width 1s ease-out' };
+
+                return (
+                    <div className="flex flex-col items-center space-y-3">
+                        <div className="w-full h-6 bg-gray-700 rounded-full overflow-hidden shadow-inner">
+                            <div
+                                className={`h-full ${colorClass} transition-all duration-1000 ease-out`}
+                                style={meterStyle}
+                            ></div>
+                        </div>
+                        <div className={`text-2xl font-extrabold ${getRiskColor}`}>
+                            {score}% Risk
+                        </div>
+                    </div>
+                );
+            };
+
+            const fetchExpertAdvice = useCallback(async () => {
+                if (!result) {
+                    setMessage('Please run a prediction first to get expert advice.', 'info');
+                    return;
+                }
+
+                setExpertLoading(true);
+                setExpertAdvice(null);
+                
+                const userQuery = `The user has an estimated allergic risk of ${result.score}% (${result.category} risk) to a meal containing ${result.matchedIngredients.join(', ')}. The user's goal is ${userProfile.goals}. Provide professional advice on the severity, immediate steps (if any), and whether a doctor or specialist should be consulted.`;
+                const systemPrompt = "You are a professional, non-diagnostic AI medical advisor. Provide cautious, expert advice (max 4 sentences) in a responsible tone. Do not provide a diagnosis, but emphasize seeking real medical consultation if symptoms appear.";
+                
+                const apiKey = "AIzaSyBG65aPpZpXdex96WAECp-AwpJMvkvn1cQ"; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                };
+
+                let response;
+                let attempts = 0;
+                const maxAttempts = 3;
+                while (attempts < maxAttempts) {
+                    attempts++;
+                    try {
+                        response = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+
+                        if (response.ok) {
+                            const res = await response.json();
+                            const text = res.candidates?.[0]?.content?.parts?.[0]?.text || "AI failed to generate advice.";
+                            setExpertAdvice(text);
+                            break;
+                        } else if (response.status === 429 && attempts < maxAttempts) {
+                            const delay = Math.pow(2, attempts) * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        } else {
+                            throw new Error(`API returned status ${response.status}`);
+                        }
+                    } catch (error) {
+                        setExpertAdvice(`Error generating expert advice: ${error.message}`);
+                        break;
+                    }
+                }
+                setExpertLoading(false);
+            }, [result, userProfile, setMessage]);
+
+
+            return (
+                <div className="p-6 md:p-10 space-y-6 animate-fadeIn">
+                    <h2 className="text-3xl font-extrabold text-white flex items-center">
+                        <Shield className="w-7 h-7 mr-3 text-cyan-400" />
+                        AllerGo Predictive Analyzer
+                    </h2>
+                    <p className="text-gray-400">Predict your personal allergic risk by combining ingredients with your health history and environmental data.</p>
+
+                    {/* Input Section */}
+                    <div className="bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-xl space-y-4">
+                        <label className="text-lg font-medium text-gray-300 flex items-center">
+                            <Settings className="w-5 h-5 mr-2 text-cyan-400" /> Meal/Product Description
+                        </label>
+                        <textarea
+                            className="w-full p-4 h-24 bg-gray-700 border border-gray-600 rounded-lg focus:ring-cyan-500 focus:border-cyan-500 transition-colors duration-200 resize-none text-white"
+                            placeholder="e.g., Spicy Thai Peanut Noodles with shrimp and soy sauce, high pollen day."
+                            value={ingredients}
+                            onChange={(e) => setIngredients(e.target.value)}
+                        />
+                        <Button onClick={handlePrediction} full icon={Shield} disabled={loading}>
+                            {loading ? 'Analyzing...' : 'Run Prediction'}
+                        </Button>
+                    </div>
+                    
+                    {/* Results Section */}
+                    {result && (
+                        <div className="bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-xl space-y-5 animate-slideIn">
+                            <h3 className="text-xl font-bold text-gray-200 border-b border-gray-700 pb-3">AI Analysis Result</h3>
+                            
+                            <RiskMeter score={result.score} category={result.category} />
+                            
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className={`p-4 rounded-xl border-l-4 ${getRiskColor} bg-opacity-10 bg-gray-900`}>
+                                    <p className="text-sm font-semibold text-gray-400">Key Allergens Detected</p>
+                                    <p className="text-lg text-white mt-1">
+                                        {result.matchedIngredients.length > 0 ? result.matchedIngredients.join(', ') : 'None Found'}
+                                    </p>
+                                </div>
+                                 <div className={`p-4 rounded-xl border-l-4 border-yellow-500 bg-opacity-10 bg-gray-900`}>
+                                    <p className="text-sm font-semibold text-gray-400">Environmental Context</p>
+                                    <p className="text-lg text-white mt-1">
+                                        Pollen: {userRiskFactors.pollen > 1.0 ? 'High' : 'Normal'} (Multiplier: x{(userRiskFactors.pollen || 1.0).toFixed(1)})
+                                    </p>
+                                </div>
+                            </div>
+                            
+                            {/* Suggestion */}
+                            {result.suggestion && (
+                                <div className="p-4 bg-teal-900 bg-opacity-40 rounded-xl border border-teal-500">
+                                    <p className="text-sm font-semibold text-teal-400">Smart Substitution</p>
+                                    <p className="text-white mt-1" 
+                                        dangerouslySetInnerHTML={{ __html: result.suggestion.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }} 
+                                    />
+                                </div>
+                            )}
+
+                            {/* Expert Advice Button/Result */}
+                            <div className='pt-3'>
+                                <Button 
+                                    onClick={fetchExpertAdvice} 
+                                    full 
+                                    color="ai" 
+                                    icon={BrainCircuit} 
+                                    disabled={expertLoading}
+                                >
+                                    {expertLoading ? 'Generating Advice...' : '🧠 Get AI Expert Health Advice'}
+                                </Button>
+                                {expertAdvice && (
+                                    <div className="mt-4 p-4 bg-gray-700 rounded-xl border border-purple-500 shadow-xl animate-slideIn">
+                                        <p className="text-sm font-bold text-purple-400 mb-2">Expert Advisory:</p>
+                                        <div className="text-gray-200 whitespace-pre-line" dangerouslySetInnerHTML={{ __html: expertAdvice.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }} />
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    <Button onClick={() => setView('welcome')} color="secondary" icon={ChevronLeft}>
+                        Back to Menu
+                    </Button>
+                </div>
+            );
+        };
+
+
+        // --- 4. Sleep and Recovery Agenda (New Advanced Module) ---
+
+        const RecoveryView = ({ setView, userId, setMessage, db, appId }) => {
+            const [sleepDuration, setSleepDuration] = useState(7.5);
+            const [sleepQuality, setSleepQuality] = useState(3);
+            const [stressLevel, setStressLevel] = useState(2);
+
+            const [analysisResult, setAnalysisResult] = useState(null);
+            const [analysisLoading, setAnalysisLoading] = useState(false);
+
+            const handleLog = async () => {
+                if (!userId || !db) { // Added !db check
+                    setMessage('Error: Application setup incomplete or user not authenticated.', 'error');
+                    return;
+                }
+const { collection, addDoc } = window.firebase;
+                try {
+                    await addDoc(collection(db, `artifacts/${appId}/users/${userId}/recovery_logs`), {
+                        sleepDuration,
+                        sleepQuality,
+                        stressLevel,
+                        timestamp: new Date(),
+                    });
+                    setMessage('Recovery Logged successfully!', 'success');
+                } catch (error) {
+                    console.error("Error logging recovery data:", error);
+                    setMessage('Error logging recovery. Check console for details.', 'error');
+                }
+            };
+
+            const fetchGeminiAnalysis = useCallback(async () => {
+                setAnalysisLoading(true);
+                setAnalysisResult(null);
+
+                const userQuery = `Analyze my recovery data: Sleep Duration: ${sleepDuration} hours, Sleep Quality: ${sleepQuality}/5, Stress Level: ${stressLevel}/5. Calculate a single Recovery Readiness Score (1-100, where 100 is optimal). Provide a short summary of my readiness and one specific, proactive recommendation to boost my energy for today.`;
+                const systemPrompt = "You are a specialized AI Recovery Coach. Your response must include the Readiness Score prominently (e.g., 'Readiness Score: 78/100'). Provide motivational feedback and an actionable, non-medical recovery suggestion (e.g., specific breathing exercise, short walk). Use markdown bolding.";
+                
+                const apiKey = "AIzaSyBG65aPpZpXdex96WAECp-AwpJMvkvn1cQ"; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                };
+
+                let response;
+                let attempts = 0;
+                const maxAttempts = 3;
+                while (attempts < maxAttempts) {
+                    attempts++;
+                    try {
+                        response = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+
+                        if (response.ok) {
+                            const result = await response.json();
+                            const text = result.candidates?.[0]?.content?.parts?.[0]?.text || "AI failed to generate recovery analysis.";
+                            setAnalysisResult(text);
+                            break;
+                        } else if (response.status === 429 && attempts < maxAttempts) {
+                            const delay = Math.pow(2, attempts) * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        } else {
+                            throw new Error(`API returned status ${response.status}`);
+                        }
+                    } catch (error) {
+                        setAnalysisResult(`Error analyzing recovery: ${error.message}`);
+                        break;
+                    }
+                }
+                setAnalysisLoading(false);
+            }, [sleepDuration, sleepQuality, stressLevel]);
+
+
+            // Simple function to extract score for the meter (using a regex look-up)
+            const getRecoveryScore = (text) => {
+                const match = text?.match(/Readiness Score:\s*(\d+)\/100/i);
+                return match ? parseInt(match[1]) : 0;
+            };
+            
+            // Simulated Donut Chart
+            const SleepDonutChart = ({ duration, quality }) => {
+                // Calculate percentages for donut segments (simulated data visualization)
+                const qualityPercent = quality * 20; // 5/5 = 100%
+                const badSleep = 100 - qualityPercent;
+                
+                // CSS for donut chart simulation
+                const conicGradient = {
+                    background: `conic-gradient(
+                        #34d399 0% ${qualityPercent}%, /* Green for good quality */
+                        #f87171 ${qualityPercent}% ${qualityPercent + badSleep}%, /* Red for poor quality */
+                        #4b5563 ${qualityPercent + badSleep}% 100% /* Gray for missed recovery */
+                    )`,
+                };
+
+                return (
+                    <div className="flex justify-center items-center p-4">
+                        <div style={{ width: '150px', height: '150px', ...conicGradient }} className="rounded-full flex items-center justify-center shadow-xl">
+                            <div className="w-24 h-24 bg-gray-900 rounded-full flex flex-col items-center justify-center border-4 border-gray-700">
+                                <span className="text-xl font-bold text-white">{duration.toFixed(1)}</span>
+                                <span className="text-sm text-gray-400">Hours</span>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+
+            const RecoveryMeter = ({ score }) => {
+                let colorClass = 'bg-red-500';
+                if (score >= 70) colorClass = 'bg-green-500';
+                else if (score >= 40) colorClass = 'bg-yellow-500';
+                
+                const meterStyle = { width: `${score}%`, transition: 'width 1s ease-out' };
+
+                return (
+                    <div className="flex flex-col items-center space-y-3 pt-4">
+                        <div className="w-full h-6 bg-gray-700 rounded-full overflow-hidden shadow-inner">
+                            <div
+                                className={`h-full ${colorClass} transition-all duration-1000 ease-out`}
+                                style={meterStyle}
+                            ></div>
+                        </div>
+                        <div className={`text-2xl font-extrabold text-white`}>
+                            {score}% Readiness
+                        </div>
+                    </div>
+                );
+            };
+
+
+            return (
+                <div className="p-6 md:p-10 space-y-6 animate-fadeIn">
+                    <h2 className="text-3xl font-extrabold text-white flex items-center">
+                        <Bed className="w-7 h-7 mr-3 text-indigo-400" />
+                        Sleep & Recovery Tracker
+                    </h2>
+                    <p className="text-gray-400">Log sleep and stress metrics to get your **AI Recovery Readiness Score** for the day.</p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-xl">
+                        <InputField 
+                            label="Sleep Duration" 
+                            type="number" 
+                            value={sleepDuration} 
+                            onChange={(e) => setSleepDuration(Number(e.target.value))} 
+                            icon={Clock} 
+                            unit="hours"
+                        />
+                         <div>
+                            <label className="text-sm font-medium text-gray-400 flex items-center mb-1">
+                                 <Bed className="w-4 h-4 mr-1 text-indigo-400" /> Sleep Quality (1-5)
+                            </label>
+                            <input
+                                type="range"
+                                min="1"
+                                max="5"
+                                value={sleepQuality}
+                                onChange={(e) => setSleepQuality(parseInt(e.target.value))}
+                                className="w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer range-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                            <div className="flex justify-between text-xs text-gray-400 mt-1">
+                                <span>Poor (1)</span>
+                                <span>Current: {sleepQuality}</span>
+                                <span>Excellent (5)</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label className="text-sm font-medium text-gray-400 flex items-center mb-1">
+                                 <Flame className="w-4 h-4 mr-1 text-red-400" /> Stress Level (1-5)
+                            </label>
+                            <input
+                                type="range"
+                                min="1"
+                                max="5"
+                                value={stressLevel}
+                                onChange={(e) => setStressLevel(parseInt(e.target.value))}
+                                className="w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer range-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                            />
+                            <div className="flex justify-between text-xs text-gray-400 mt-1">
+                                <span>Low (1)</span>
+                                <span>Current: {stressLevel}</span>
+                                <span>High (5)</span>
+                            </div>
+                        </div>
+                        <div className="lg:col-span-3">
+                             <SleepDonutChart duration={sleepDuration} quality={sleepQuality} />
+                        </div>
+                    </div>
+
+                    <div className="flex space-x-4 pt-4">
+                        <Button onClick={() => setView('welcome')} color="secondary" icon={ChevronLeft}>
+                            Back to Menu
+                        </Button>
+                        <Button onClick={handleLog} icon={Check} disabled={!userId}>
+                            Log Recovery
+                        </Button>
+                    </div>
+                    
+                    {/* AI Analysis Section */}
+                    <div className="pt-4">
+                        <Button onClick={fetchGeminiAnalysis} icon={BrainCircuit} full color="ai" disabled={analysisLoading}>
+                            {analysisLoading ? 'AI Analyzing Recovery...' : '✨ Get AI Recovery Readiness Score'}
+                        </Button>
+
+                        {analysisResult && (
+                            <div className="mt-4 p-5 bg-gray-700 rounded-xl border border-purple-500 shadow-xl animate-slideIn space-y-2">
+                                <p className="text-lg font-bold text-purple-400 flex items-center">
+                                    <Zap className="w-5 h-5 mr-2" /> AI Readiness Report
+                                </p>
+                                <RecoveryMeter score={getRecoveryScore(analysisResult)} />
+                                <div className="text-gray-200 whitespace-pre-line pt-2" dangerouslySetInnerHTML={{ __html: analysisResult.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }} />
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+
+        // --- User Onboarding/Profile Setup ---
+
+        const OnboardingView = ({ setView, userId, setMessage, db, appId }) => {
+            const defaultRiskFactors = useMemo(() => {
+                return {
+                    age: 30, gender: 'male', height: 175, weight: 70, goals: 'Weight Maintenance',
+                    activityLevel: 'Moderately Active',
+                    pollen: 1.0, // Environmental
+                    ...Object.fromEntries(Object.keys(BASE_RISKS).map(k => [k, 1.0])) // Allergy Multipliers
+                };
+            }, []);
+
+            const [profile, setProfile] = useState(defaultRiskFactors);
+            const [step, setStep] = useState(1);
+            const [saving, setSaving] = useState(false);
+            
+            const handleChange = (field, value) => {
+                setProfile(prev => ({ ...prev, [field]: value }));
+            };
+
+            const handleRiskFactorChange = (allergen, value) => {
+                setProfile(prev => ({ ...prev, riskFactors: { ...prev.riskFactors, [allergen]: Number(value) } }));
+            };
+            
+            // Initialize riskFactors state on mount/userId change if not present
+            useEffect(() => {
+                if (!profile.riskFactors) {
+                     setProfile(prev => ({ ...prev, riskFactors: Object.fromEntries(Object.keys(BASE_RISKS).map(k => [k, 1.0])) }));
+                }
+            }, [profile.riskFactors]);
+
+            const handleSaveProfile = async () => {
+                if (!userId || !db) { // Added !db check
+                    setMessage('Error: Application setup incomplete or user not authenticated.', 'error');
+                    return;
+                }
+
+                setSaving(true);
+                try {
+                    // Destructure profile to separate base info from risk factors
+                    const { riskFactors, ...baseInfo } = profile;
+                    console.log("Hi", appId, userId)
+                    const { doc, setDoc } = window.firebase;
+                    // Document path: artifacts/${appId}/users/${userId}/user_profile/profile
+                    const profileRef = doc(db, `artifacts/${appId}/users/${userId}/user_profile/profile`);
+
+                    await setDoc(profileRef, {
+                        ...baseInfo,
+                        riskFactors: riskFactors || Object.fromEntries(Object.keys(BASE_RISKS).map(k => [k, 1.0])),
+                        updatedAt: new Date()
+                    });
+                    
+                    setMessage('Profile saved successfully! Entering dashboard.', 'success');
+                    setView('welcome');
+                } catch (error) {
+                    console.error("Error saving profile:", error);
+                    setMessage('Error saving profile. Check console for details.', 'error');
+                } finally {
+                    setSaving(false);
+                }
+            };
+            
+            // Step 1: Personal Info & Goals
+            const Step1 = () => (
+                <div className='space-y-6'>
+                    <h3 className="text-2xl font-bold text-white border-b border-gray-700 pb-3">1. Foundational Info & Goals</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <InputField label="Age" type="number" value={profile.age} onChange={(e) => handleChange('age', Number(e.target.value))} icon={Hash} unit="yrs" />
+                        <InputField label="Height" type="number" value={profile.height} onChange={(e) => handleChange('height', Number(e.target.value))} icon={Scale} unit="cm" />
+                        <InputField label="Weight" type="number" value={profile.weight} onChange={(e) => handleChange('weight', Number(e.target.value))} icon={Weight} unit="kg" />
+                    </div>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                         <div className='space-y-1'>
+                            <label className="text-sm font-medium text-gray-400 flex items-center">
+                                <Check className="w-4 h-4 mr-1 text-teal-400" /> Primary Goal
+                            </label>
+                            <select
+                                value={profile.goals}
+                                onChange={(e) => handleChange('goals', e.target.value)}
+                                className="w-full bg-gray-700 border border-gray-600 text-white p-3 rounded-lg focus:ring-teal-500 focus:border-teal-500 transition-all duration-200"
+                            >
+                                <option value="Weight Loss">Weight Loss</option>
+                                <option value="Weight Gain">Weight Gain</option>
+                                <option value="Maintenance">Maintenance</option>
+                                <option value="Performance">Performance</option>
+                            </select>
+                        </div>
+                         <div className='space-y-1'>
+                            <label className="text-sm font-medium text-gray-400 flex items-center">
+                                <Dumbbell className="w-4 h-4 mr-1 text-teal-400" /> Activity Level
+                            </label>
+                            <select
+                                value={profile.activityLevel}
+                                onChange={(e) => handleChange('activityLevel', e.target.value)}
+                                className="w-full bg-gray-700 border border-gray-600 text-white p-3 rounded-lg focus:ring-teal-500 focus:border-teal-500 transition-all duration-200"
+                            >
+                                <option value="Sedentary">Sedentary</option>
+                                <option value="Lightly Active">Lightly Active</option>
+                                <option value="Moderately Active">Moderately Active</option>
+                                <option value="Very Active">Very Active</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <Button onClick={() => setStep(2)} full>
+                        Continue to Step 2 (Allergies)
+                    </Button>
+                </div>
+            );
+            
+            // Step 2: Allergy & Risk Factors
+            const Step2 = () => (
+                <div className='space-y-6'>
+                    <h3 className="text-2xl font-bold text-white border-b border-gray-700 pb-3">2. Allergy & Risk Factors (For AllerGo AI)</h3>
+                    <p className='text-gray-400'>
+                        Rate your personal sensitivity to these factors on a scale of **1.0 (Low)** to **5.0 (Severe)**.
+                        This data directly feeds into the predictive risk model.
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 bg-gray-800 p-6 rounded-xl border border-gray-700">
+                        {Object.keys(BASE_RISKS).map(allergen => (
+                            <div key={allergen} className="space-y-1">
+                                <label className="text-sm font-medium text-gray-300 capitalize flex items-center">
+                                    <Shield className="w-4 h-4 mr-1 text-red-400" /> {allergen.replace('_', ' ')} Sensitivity
+                                </label>
+                                <input
+                                    type="number"
+                                    min="1.0"
+                                    max="5.0"
+                                    step="0.1"
+                                    value={profile.riskFactors?.[allergen] || 1.0}
+                                    onChange={(e) => handleRiskFactorChange(allergen, e.target.value)}
+                                    className="w-full bg-gray-700 border border-gray-600 text-white p-3 rounded-lg focus:ring-teal-500 focus:border-teal-500 transition-all duration-200"
+                                />
+                            </div>
+                        ))}
+                        {/* Environmental Factor */}
+                        <div className="space-y-1">
+                            <label className="text-sm font-medium text-gray-300 flex items-center">
+                                <Cloud className="w-4 h-4 mr-1 text-cyan-400" /> Environmental (Pollen) Multiplier
+                            </label>
+                            <input
+                                type="number"
+                                min="1.0"
+                                max="5.0"
+                                step="0.1"
+                                value={profile.riskFactors?.pollen || 1.0}
+                                onChange={(e) => handleRiskFactorChange('pollen', e.target.value)}
+                                className="w-full bg-gray-700 border border-gray-600 text-white p-3 rounded-lg focus:ring-teal-500 focus:border-teal-500 transition-all duration-200"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex space-x-4">
+                        <Button onClick={() => setStep(1)} color="secondary" icon={ChevronLeft}>
+                            Back
+                        </Button>
+                        <Button onClick={handleSaveProfile} icon={Check} disabled={saving}>
+                            {saving ? 'Saving Profile...' : 'Save & Enter Dashboard'}
+                        </Button>
+                    </div>
+                </div>
+            );
+
+
+            return (
+                <div className="p-6 md:p-12 space-y-8 animate-fadeIn">
+                    <h1 className="text-4xl font-extrabold text-white text-center">
+                        Welcome to <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-400 to-cyan-500">AllerGo+</span>
+                    </h1>
+                    <p className="text-xl text-gray-300 text-center">
+                        Please complete your personalized profile setup to unlock AI features.
+                    </p>
+                    
+                    <div className="bg-gray-700 p-8 rounded-2xl shadow-xl border border-gray-600">
+                        {step === 1 && <Step1 />}
+                        {step === 2 && <Step2 />}
+                    </div>
+                </div>
+            );
+        };
+
+
+        // --- Main App & Navigation ---
+
+        const App = ({ initialResources }) => {
+            // State to manage the current view: 'welcome', 'fitness', 'nutrition', 'allergy', 'recovery', 'onboarding'
+            const [view, setView] = useState('loading');
+            
+            // Auth & Firestore States
+            const [userId, setUserId] = useState(null);
+            const [userProfile, setUserProfile] = useState(null);
+            const [isAuthReady, setIsAuthReady] = useState(false);
+            const [firebaseResources] = useState(initialResources); // Use injected resources
+            
+            // Global Message State (Replaces alert)
+            const [message, setMessage] = useState({ text: null, type: 'info' });
+
+            const handleCloseMessage = () => setMessage({ text: null, type: 'info' });
+
+            // Destructure resources safely
+            const db = firebaseResources?.db;
+            const auth = firebaseResources?.auth;
+            const currentAppId = firebaseResources?.appId;
+
+
+            // 1. Authentication
+            useEffect(() => {
+                if (!auth) return;
+
+                const { signInWithCustomToken, signInAnonymously, onAuthStateChanged } = window.firebase;
+                const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+                const setupAuth = async () => {
+                    try {
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    } catch (error) {
+                        console.error("Firebase Sign-In Error:", error);
+                    }
+                };
+
+                const unsubscribe = onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        setUserId(user.uid);
+                        setIsAuthReady(true);
+                        console.log("Signed in with user ID:", user.uid);
+                    } else {
+                        // Attempt initial sign-in if not already signed in
+                        if (!auth.currentUser) {
+                            await setupAuth();
+                        } else {
+                             // Fallback in case of sign-out, but keep auth ready
+                             setUserId('guest-' + Math.random().toString(36).substring(2, 9)); 
+                             setIsAuthReady(true);
+                        }
+                    }
+                });
+
+                // Run immediate setup if auth object exists but user is not signed in yet
+                if (!auth.currentUser) {
+                    setupAuth();
+                }
+
+                return () => unsubscribe();
+            }, [auth]); // Depend on 'auth' from injected resources
+
+            // 2. Load User Profile from Firestore
+            useEffect(() => {
+                // Critical: Ensure DB and user are available before attempting read
+                if (!db || !userId || !isAuthReady) {
+                    console.log("Waiting for DB, User ID, or Auth to be ready...");
+                    return;
+                }
+
+                const { doc, onSnapshot } = window.firebase;
+
+                // Document path: artifacts/${appId}/users/${userId}/user_profile/profile
+                const profileRef = doc(db, `artifacts/${currentAppId}/users/${userId}/user_profile/profile`);
+                
+                const unsubscribe = onSnapshot(profileRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        const profileData = docSnap.data();
+                        setUserProfile(profileData);
+                        // If profile exists, go to welcome screen
+                        setView('welcome');
+                        console.log("User profile loaded:", profileData);
+                    } else {
+                        // If no profile exists, prompt onboarding
+                        setUserProfile(null);
+                        setView('onboarding');
+                        console.log("No user profile found, starting onboarding.");
+                    }
+                }, (error) => {
+                    console.error("Error fetching user profile:", error);
+                    // This error often means the document does not exist yet. Force onboarding.
+                    setMessage('Error loading profile data. Please complete setup.', 'error');
+                    setUserProfile(null);
+                    setView('onboarding');
+                });
+
+                return () => unsubscribe();
+
+            }, [db, userId, isAuthReady, currentAppId]); 
+
+
+            const renderView = () => {
+                // Show loading spinner until authentication and profile check are complete
+                if (!isAuthReady || view === 'loading') {
+                    return (
+                        <div className="text-center p-20 text-xl text-white">
+                            <svg className="animate-spin h-8 w-8 text-teal-500 mx-auto mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <p>Connecting to database and authenticating...</p>
+                            <p className='text-sm text-gray-500 mt-2'>User ID: {userId || 'Signing in...'}</p>
+                        </div>
+                    );
+                }
+
+                const sharedProps = { setView, userId, setMessage };
+
+                switch (view) {
+                    case 'fitness':
+                        return <FitnessView {...sharedProps} db={db} appId={currentAppId} />;
+                    case 'nutrition':
+                        return <NutritionView {...sharedProps} db={db} appId={currentAppId} />;
+                    case 'allergy':
+                        return <AllergyView {...sharedProps} userProfile={userProfile} db={db} appId={currentAppId} />;
+                    case 'recovery':
+                        return <RecoveryView {...sharedProps} db={db} appId={currentAppId} />;
+                    case 'onboarding':
+                        return <OnboardingView {...sharedProps} db={db} appId={currentAppId} />;
+                    case 'welcome':
+                    default:
+                        return <WelcomeView {...sharedProps} userProfile={userProfile} db={db} appId={currentAppId} />;
+                }
+            };
+
+            // Welcome screen with module cards
+            const WelcomeView = ({ setView, userProfile, userId }) => {
+                const ModuleCard = ({ title, description, icon: Icon, color, targetView }) => (
+                    <div 
+                        onClick={() => setView(targetView)}
+                        className={`flex flex-col p-6 rounded-2xl bg-gray-800 border border-gray-700 hover:border-white transition-all duration-300 cursor-pointer shadow-xl hover:shadow-2xl space-y-3 transform hover:scale-[1.02]`}
+                    >
+                        <div className={`p-3 rounded-full w-fit ${color} bg-opacity-20`}>
+                            <Icon className={`w-8 h-8 ${color}`} />
+                        </div>
+                        <h3 className="text-xl font-bold text-white">{title}</h3>
+                        <p className="text-gray-400 text-sm">{description}</p>
+                        <span className="mt-2 text-teal-400 font-semibold flex items-center">
+                            Go to Module →
+                        </span>
+                    </div>
+                );
+
+                return (
+                    <div className="p-6 md:p-10 space-y-12 animate-fadeIn">
+                        <header className="text-center space-y-3">
+                            <h1 className="text-6xl font-extrabold tracking-tight">
+                                <span className="bg-clip-text text-transparent bg-gradient-to-r from-teal-400 to-cyan-500">
+                                    AllerGo+
+                                </span>
+                            </h1>
+                            <p className="text-2xl text-gray-300">Welcome, {userProfile?.age ? `Wellness Goal: ${userProfile.goals}` : 'Setup Required'}</p>
+                            <div className="text-gray-400 max-w-2xl mx-auto flex justify-center items-center space-x-4">
+                                <p className='text-sm truncate'>
+                                    User ID: <span className='font-mono text-xs text-gray-500'>{userId}</span>
+                                </p>
+                                <Button onClick={() => setView('onboarding')} color="secondary" icon={Settings} >
+                                    Edit Profile
+                                </Button>
+                            </div>
+                        </header>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                            <ModuleCard
+                                title="1. Fitness & Activity Log"
+                                description="Log workouts, steps, and mood. Get AI coaching tips and tracking."
+                                icon={Footprints} 
+                                color="text-teal-400 border-teal-500"
+                                targetView="fitness"
+                            />
+                            <ModuleCard
+                                title="2. Nutrition & Macro Tracking"
+                                description="Simulate AI photo scanning for a full, detailed nutritional breakdown."
+                                icon={Apple}
+                                color="text-red-400 border-red-500"
+                                targetView="nutrition"
+                            />
+                            <ModuleCard
+                                title="3. Predictive Allergy (AllerGo)"
+                                description="Real-time risk score based on personal profile, plus AI Expert Advice."
+                                icon={Shield}
+                                color="text-cyan-400 border-cyan-500"
+                                targetView="allergy"
+                            />
+                             <ModuleCard
+                                title="4. Sleep & Recovery Tracker"
+                                description="NEW: Track sleep/stress and get your **AI Recovery Readiness Score**."
+                                icon={Bed}
+                                color="text-indigo-400 border-indigo-500"
+                                targetView="recovery"
+                            />
+                        </div>
+                    </div>
+                );
+            };
+
+
+            return (
+                // Main container with dark theme and Inter font
+                <div className="min-h-screen bg-gray-900 font-['Inter'] flex items-start justify-center">
+                    <style>{`
+                        /* Simple fade-in and slide-in animations */
+                        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+                        .animate-fadeIn { animation: fadeIn 0.5s ease-out; }
+                        @keyframes slideIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+                        .animate-slideIn { animation: slideIn 0.5s ease-out; }
+                    `}</style>
+                    
+                    <MessageBar 
+                        message={message.text} 
+                        type={message.type} 
+                        onClose={handleCloseMessage} 
+                    />
+
+                    <div className="w-full max-w-6xl py-12">
+                        <div className="bg-gray-800 rounded-3xl shadow-2xl border border-gray-700 min-h-[70vh]">
+                            {renderView()}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // CRITICAL FIX: Delay React render until all scripts and resources are loaded
+        window.onload = function() {
+            // Setup Firebase resources once and pass them as props
+            const initialResources = setupFirebase();
+            ReactDOM.render(<App initialResources={initialResources} />, document.getElementById('root'));
+        };
+    </script>
+</body>
+</html>
